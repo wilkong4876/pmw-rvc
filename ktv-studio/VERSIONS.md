@@ -1,5 +1,37 @@
 # KTV-Studio 版本历史
 
+## v188 — 2026-12-08
+- 新版界面找回「找歌」入口（用户原话：自动找歌词没有了）。服务器端 searchLyrics / saveLyrics 完好，是 v176 新版 LandscapeHome 重做时把歌词搜索入口全丢了（旧版 Stage 里三个入口；新版工具栏只有「这首歌暂无歌词」状态文字，没按钮，renderPanels 里也没有歌词设置面板）。这次把歌词搜索/保存逻辑和编辑状态从 Stage 里抽成共用的 useLyricsEditor hook + LyricsEditPanel（歌词偏移、不要找歌词开关、LRC 文本框、在线搜歌词、保存歌词/偏移，一个字没改），旧版照原样用它；新版工具栏状态行旁边补上「找歌」按钮，点它打开歌词设置面板并触发搜索，和旧版工具栏按钮一样；没选歌、或这首歌设了不要找歌词时按钮禁用、不会搜索。找歌的歌名直接用正在播的这首歌（current.title + current.artist），不用再输入歌名——三个入口（新版工具栏、旧版工具栏、面板里「在线搜歌词」）都是这样，面板里也没有歌名输入框。两个版本都没有真正的自动触发，一直是手动点「找歌」才搜；这次也没加自动搜索。RVC / Seed-VC、排队保护、其他行、设置一字未动，没向 Kaggle 提交任何东西。
+- 验证：发布后 getboard 核对 appVersion=188、版本历史首条 v188、模型和设置完好；服务器 searchLyrics 实测以「一生中最爱 / 谭咏麟」搜到 LRCLIB 带时间轴同步歌词。recordAppVersion 对 v188 返回 recorded:false，原因是 v188 已在代码回退版本历史中，按既有 v145 设计不重复写入；显示版本由代码保证，getboard 实测为 188。诚实局限：发布审计的截图里没拍到「找歌」按钮（新版工具栏默认收起、要点舞台上半部才展开，探针点不开），源码位置与接线已核对；须用户在手机上确认：新版点开工具栏，点「找歌」看面板弹不弹、搜不搜得到、保存后舞台显不显示。本条及 v181–v187 的本地记录是本次日推时按空间版本历史与当日核对记录补记（发布时未同步写进本地文件），内容以空间版本历史为准。
+
+## v187 — 2026-12-08
+- 「请横屏使用」提示被工具栏盖住看不见（用户原话：不能横屏，修）。竖屏时提示（top:112px）和工具栏玻璃面板都是 z-30、工具栏在 DOM 里靠后，所以提示一直被盖住。把提示抬到 z-40，工具栏本身一字未动；提示本来就是 pointer-events-none，不会挡住工具栏下面的点按。只改客户端提示层级 + 版本号。横屏行为没改（iOS 网页本来就锁不了方向）。
+- 背景：用户 15:05 左右反馈 KTV 在 Muse 应用里「不能横屏」；核对页面没有 orientation lock，原因未确认——可能是 iPhone 方向锁定，也可能是 Muse 应用本身。提示被盖住是同一次反馈里让修的另一点。验证：getboard 核对生产 appVersion=187、版本历史首条 v187、模型和设置完好。仍需用户在手机上确认：竖屏打开工具栏时提示可见、以及旋转到底能不能横屏。
+
+## v186 — 2026-12-08
+- 行 46《一生中最爱 谭咏麟 (歌词版)》一键链续跑（只改 retryCoverTask 的 chain-separate 分支 + 版本号）：本机 KARA_2 分离其实已跑完（61/61 + 47/47 段、双轨各 46,397,772 字节、263.026 秒），但虚拟机在 run.sh 收尾那一刻重启，collect 没跑、行被看门狗标 error；旧重试会删掉任务目录从头重分。现在重试先查 chainsep-<id> 任务目录：已 done 且双轨字节数 > 0 就把行改回 running / chain-separate、清掉 error，走现有 advanceChainCover 收集（存伴奏 blob、双轨进 chain 镜像、干声拷到 song-<id> 镜像、清任务目录、stage=submit 交 Kaggle 换声）。已收集走老捷径、查不到 done 仍从头重分、chain-mix 与非链路一字未动。
+- 续跑实况：2026-12-08 14:24:32 重试行 46，hasBacking=true（stems 经 v186 路径收集，没重分离），stage=dataset，数据集 pmw-auto-6a48ebcc0d9e48a58d88d89ba8d62288 已建；约 15:10 内核 pmw-cover-7908e46f9e364fe8a7b6304a5c82228e 已建，进度 35%、「GPU 申请 / 等待」。18:25:48 排队保护自动停掉清理：已等 GPU 241 分钟（超过 Seed-VC 240 分钟阈值），Kaggle 仍无运行日志，内核 + 数据集已真删；原音频 + 已分离双轨完好，不用重传、不用重分离。明天早上 08:00 后（排队较短）再在行 46 上点重试。验证：发布时 getboard 核对 appVersion=186、版本历史首条 v186、模型和设置完好。
+
+## v185 — 2026-12-08
+- 修行 45《驛動的心 姜育恆》卡在 chain-mix 97%「合拼 · 等待换声结果」的问题（只改服务器取回逻辑 + 版本号）：Kaggle 任务其实早已 COMPLETE、vocal.wav 也生成了，但 Seed-VC kernel 把整个 seed-vc 仓库克隆进了 /kaggle/working，输出文件一共 194 个，vocal.wav 按字母序排在最后；advanceChainMix 取回时只读了 ListKernelSessionOutput 第一页（pageSize 100），第一页里没有 vocal.wav，每次轮询都以为换声结果还没到，就一直停在等待。现在改成按返回的 nextPageToken 翻页找 vocal.wav 和 summary.json（每页 100、上限 10 页，找到就停）；找不到仍留 chain-mix 下轮重试、混音、存 covers/<id>/vocal.wav 与 result.wav、完成变 done/100 的其他逻辑一字未动。RVC 路、其他行、界面一字未动，没有重新提交 Kaggle、没删任何东西。
+- 结果：行 45 done/100，成品 covers/45/result.wav 有效（259.18 秒、立体声 44.1kHz、峰值 −0.7 dB、非静音；换声干声 257.66 秒）。行 45 是首次从 KTV App 发起的完整 Seed-VC 翻唱（引擎 seedvc、升降调 0、KARA_2、参考音色为用户自己录制/上传的干声 seedvc-references/up-mxe2gd4f-xc1w9t4l.wav，自动截最响的 25 秒；Kaggle 约 18.0 分钟跑完）。遗留：RVC 独立取回也有同样的只读第一页代码（RVC 内核输出文件少，从未触发），下次再修。验证：发布时 getboard 核对 appVersion=185。
+
+## v184 — 2026-12-08
+- AI 翻唱表单接上录干声 / 上传干声文件作 Seed-VC 参考（新方案第四阶段，只改客户端表单 + 版本号）：Seed-VC 的参考音色区下面多了「录一段干声 / 上传干声文件」——🎙 录干声用 MediaRecorder 就地录 20–30 秒清唱（带计时 + 电平表，录完先试听再点「用这段做参考」），⬆ 上传干声文件选一段 10 秒以上的干声（WAV / M4A / MP3）；两路都走 v183 的分段上传 kind "reference" → finalizeReferenceUpload，存成 blobKey 进草稿（刷新还在），提交和申请检查都传这个 key、歌库选参考自动清掉。录音在 Muse 应用的 iPhone WKWebView 里能不能拿到麦克风还没验证过：不支持、被拒或出错都直接写明、指去上传，上传一定能走。RVC 路、歌库选参考、批量（Seed-VC 仍禁用）、服务器 v183 逻辑一字未动，没向 Kaggle 提交任何真实翻唱。
+- 验证：生产端到端实测——25 秒测试音走分段上传 → finalizeReferenceUpload，blobKey seedvc-references/ref-prod-test-001.wav，checkCoverReady ready=true（「已上传的参考文件」）。用户 2026-12-08 约 10:07 在 KTV 设置里点录干声时麦克风授权提示没弹出来；兜底是 iPhone 设置 → Muse → 麦克风打开，或在语音备忘录录 20–30 秒再走「上传干声文件」。测试 blob ref-prod-test-001.wav（2.2 MB 测试音）留在存储里，无害。版本号在新版界面里不直接显示（getboard 显示 184）。真机要验：在 KTV 里点「录干声」看麦克风授权弹不弹、录不录得上，再完整跑一首 Seed-VC 翻唱听效果。
+
+## v183 — 2026-12-08
+- 服务器端接上录干声作 Seed-VC 参考的上传入口（新方案第三阶段，只动服务器，客户端表单下一阶段再改）：分段上传 kind 多了 "reference"，新动作 finalizeReferenceUpload 把录好的干声（手机 MediaRecorder 的 Opus/WebM 或 iOS 的 AAC/M4A 都能解）转成 44.1kHz 单声道 WAV 存成 seedvc-references/<uploadId>.wav，返回 blobKey + 试听链接 + 时长 + 大小；太短（不到 10 秒）或几乎没声音的录音直接拒掉并说明原因，超过 120 秒也收（提交时再截最响的 25 秒定音色）。申请检查也加硬了：传了参考文件 key 的要先确认 blob 真在库里，丢了/删了就显示 ✗ 让重录，不会等到 Kaggle 提交才失败。RVC 路、歌库选参考、Seed-VC kernel 模板、排队保护、界面一字未动，没向 Kaggle 提交任何真实翻唱。
+- 验证：生产端到端实测（25 秒测试音 → blobKey seedvc-references/ref-prod-test-001.wav，checkCoverReady ready=true；假 key 时 ready=false）。真机要验：下一阶段表单出来后，在 KTV 里直接录一段干声作参考、完整跑一首 Seed-VC 翻唱听效果。
+
+## v182 — 2026-12-08
+- AI 翻唱表单加换声引擎选择（新方案第二阶段，只改客户端表单）：第 1 步和第 2 步之间多了「1a · 换声引擎」——Seed-VC（默认，新引擎，用一段参考音色换声、无需训练模型）和 RVC（保留，现有 Kaggle 换声）二选一。选 Seed-VC 时第 1 步选模型自动禁用（它不用模型），下面出现「参考音色」选择器：从歌库已完成翻唱的人声里选（优先只列默认模型唱的那些行），能点播试听（不自动播），还能填片段开始/结束秒（20–30 秒，不填自动取最响的连续 25 秒）。批量翻唱暂只支持 RVC，Seed-VC 时批量区禁用并写明。进度卡第 3 阶段按引擎显示「Seed-VC 换声 / RVC 换声」，汇总行多了换声引擎和参考来源，进度卡与表单的申请检查也按引擎走。服务器 v181 逻辑、RVC 提交路、旧版 v175、新版界面排版一字未动，没向 Kaggle 提交任何真实翻唱。参考文件上传（传一段干声文件直接作参考）还没接：服务器还没有把上传文件存成参考 blob 的入口，留作唯一剩余项，下阶段补（即 v183/v184）。
+- 验证：生产 getboard 核对 appVersion=182、版本历史首条 v182；Seed-VC 与 RVC 两种引擎的 checkCoverReady 均返回 ready=true（未建真实任务、未向 Kaggle 提交）。注意：用户后来试听行 31 的 ktv52 人声作 Seed-VC 参考后说「那个声音不行恐怖」，不要再推荐行 31 作参考；备选是行 35、他自己录的 20–30 秒干声，或该首歌切回 RVC。真机要验：切 Seed-VC、选参考、试听，再完整跑一首 Seed-VC 翻唱听效果。
+
+## v181 — 2026-12-08
+- 服务器端接上 Seed-VC 换声引擎（新方案第一阶段，只动服务器，界面下一阶段再改）：翻唱任务多了 engine 字段（rvc 默认 / seedvc），Seed-VC 任务一律走一键链形状——本机分离出干声 → Kaggle 上跑 Seed-VC 零样本换声（不用 RVC 模型，靠参考任务行的一段 25 秒干净干声定音色，没给起止时间就自动取最响的连续 25 秒）→ 服务器混音；升降调就是任务的 pitch（半音移调）。Seed-VC kernel 照已跑通两次的原型 v6 生成：protobuf 钉 6.31.1、先跑 20 秒测试关卡过了才跑整首、整首时长关卡按源干声真实时长推导、输出 vocal.wav 走现有的一键链取回（summary.json 也顺手存回）。进度解析认 Seed-VC 的阶段标记（20 秒测试 / 整首换声分开显示）；排队保护给 Seed-VC 单独一个阈值（新设置 queue_protection_minutes_seedvc，默认 240 分钟），RVC 继续用原来的 120 分钟。混音走标准服务器混音，不加 loudnorm、不用 _FINAL。RVC 整条路、批量、旧版 v175、新版界面一字未动，本阶段没向 Kaggle 提交任何真实翻唱。
+- 验证：生产 getboard 核对 appVersion=181；checkCoverReady 对两种引擎均 ready=true（未建真实任务）。客户端表单下一阶段才加引擎选择，所以当时歌库里还点不出 Seed-VC；真机要验的是下一阶段表单出来后完整跑一首 Seed-VC 翻唱。
+
 ## v180 — 2026-12-07
 - 分离加了第五个模型 MDX23C InstVoc HQ（用户原话：要 旧等保留）：ZFTurbo 训的 MDX23C 模型（MIT 许可证），官方 UVR 模型库发行（TRvlvr/model_repo），伴奏残留人声少、比旧 MDX-Net 更能保留镲片和混响尾巴；旧的四个模型（KARA_2 / Inst_HQ_3 / HT-Demucs / BS-RoFormer）一字不动。一键翻唱表单的 7a 和分离面板都能选它，显示名 MDX23C InstVoc HQ，副文案“伴奏残留人声少 · 保镲片和混响尾巴”。走本机分离、不占 Kaggle 额度；模型文件 MDX23C-8KFFT-InstVoc_HQ.ckpt（448MB，sha256 49d51472…）+ model_2_stem_full_band_8k.yaml 已下好放进本机分离环境（audio-separator 0.30.2 原生支持 MDXC），干声和伴奏双轨都出。
 - 实测（本机 CPU，15 秒《心太软》片段）：20 分钟跑完（1228 秒，28 个分块、每块约 43 秒），干声 rms 0.079 / 伴奏 rms 0.266、都不是静音，分轨能量相加 ≈ 原混音，分离是真的。注意它很慢：整首（约 5 分钟）约 5 小时，比 BS-RoFormer 慢约 4–5 倍；跑整首的超时已放宽到 6 小时、看门狗兜底 360 分钟；界面各处都写明了实测速度（先拿短片段试，干净了再跑整首），机器重启会中断长任务。换声、混音、歌库、队列、旧版 v175 一字未动，没花 Kaggle 额度。真机上要选一首歌用它分离、听伴奏里原唱是不是更少、镲片和混响尾巴还在不在才算好。
